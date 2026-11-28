@@ -77,3 +77,5 @@ SECRETS.local.md
 
 # Scratch RAG diagnostic (not part of the app)
 rag_diag.py
+# Local-only design sketches and staged docs (never commit or push)
+PLANS.local.md
