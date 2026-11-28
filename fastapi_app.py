@@ -19,9 +19,12 @@ Response bodies are rendered to match Flask's jsonify byte-for-byte
 (json.dumps with sort_keys=True and compact separators, plus a trailing newline).
 """
 import collections
+import ipaddress
 import json
 import logging
 import os
+import socket
+import subprocess
 import time
 import urllib.request
 
@@ -836,6 +839,111 @@ async def api_v1_summarize(request: Request):
 # cannot hold a secret; the gate is its own per-client rate limit.
 SUMMARIZE_RATE_LIMIT = int(os.getenv("SUMMARIZE_RATE_LIMIT", "4"))
 
+# URL mode for the summarize box: the server fetches a user-supplied link.
+# That is SSRF surface, so the rules are strict: public addresses only
+# (loopback would reach this app's key-exempt routes, 169.254.169.254 is the
+# EC2 credential store), DNS pinned to the validated IP for the actual fetch
+# (curl --resolve, so a rebinding DNS answer cannot swap the target after the
+# check), every redirect hop re-validated, standard ports, bounded size/time.
+# The fetched URL is deliberately never written to the log (privacy promise).
+_SUM_FETCH_TIMEOUT = 10
+_SUM_FETCH_MAX_BYTES = 2_000_000
+_SUM_FETCH_MAX_REDIRECTS = 3
+
+
+def _summarize_url_guard(url):
+    """Validate a user-supplied URL for a server-side fetch.
+
+    Returns (host, port, ip) with ip the single pre-validated address the
+    fetch must connect to, or raises ValueError with a user-facing reason.
+    Every resolved address must be public; one private A record poisons the
+    whole host.
+    """
+    from urllib.parse import urlsplit
+
+    url = (url or "").strip()
+    if len(url) > 2048:
+        raise ValueError("that link is too long")
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https"):
+        raise ValueError("only http(s) links can be fetched")
+    host = parts.hostname
+    if not host:
+        raise ValueError("that does not look like a valid link")
+    try:
+        port = parts.port
+    except ValueError:
+        raise ValueError("that does not look like a valid link")
+    port = port or (443 if parts.scheme == "https" else 80)
+    if port not in (80, 443):
+        raise ValueError("only standard web ports can be fetched")
+    try:
+        infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    except OSError:
+        raise ValueError("that host could not be resolved")
+    ips = sorted({info[4][0] for info in infos})
+    if not ips:
+        raise ValueError("that host could not be resolved")
+    for ip in ips:
+        addr = ipaddress.ip_address(ip.split("%")[0])
+        if not addr.is_global or addr.is_multicast:
+            raise ValueError("that address is not reachable from here")
+    return host, port, ips[0]
+
+
+def _fetch_article_for_summary(url):
+    """GET a validated article URL and reduce it to plain text for NCM.
+
+    Blocking; run in a threadpool. Raises ValueError with a user-facing
+    message on anything unexpected.
+    """
+    from pollen.features.chat.retrieval.rag_content import _html_to_paragraphs
+
+    marker = "\n@@POLLEN-FETCH-META@@ "
+    for _hop in range(_SUM_FETCH_MAX_REDIRECTS + 1):
+        host, port, ip = _summarize_url_guard(url)
+        cmd = [
+            "curl", "-sS", "--proto", "=http,https",
+            "--max-time", str(_SUM_FETCH_TIMEOUT),
+            "--max-filesize", str(_SUM_FETCH_MAX_BYTES),
+            "--resolve", "%s:%d:%s" % (host, port, ip),
+            "-H", "User-Agent: Mozilla/5.0 (compatible; PollenSummarizer/1.0)",
+            "-H", "Accept: text/html,text/plain;q=0.9,*/*;q=0.1",
+            "-w", marker + "%{http_code} %{content_type} %{redirect_url}",
+            "--", url,
+        ]
+        try:
+            proc = subprocess.run(
+                cmd, capture_output=True, timeout=_SUM_FETCH_TIMEOUT + 5)
+        except subprocess.TimeoutExpired:
+            raise ValueError("that page took too long to answer")
+        out = proc.stdout.decode("utf-8", "replace")
+        if marker not in out:
+            raise ValueError("that page could not be fetched")
+        body, meta = out.rsplit(marker, 1)
+        meta_parts = meta.strip().split(" ", 2)
+        code = meta_parts[0] if meta_parts else ""
+        ctype = (meta_parts[1] if len(meta_parts) > 1 else "").split(";")[0].lower()
+        redirect = meta_parts[2].strip() if len(meta_parts) > 2 else ""
+        if code in ("301", "302", "303", "307", "308"):
+            if not redirect:
+                raise ValueError("that page could not be fetched")
+            url = redirect  # re-validated at the top of the loop
+            continue
+        if code != "200":
+            raise ValueError("that page answered with an error (%s)" % (code or "no response"))
+        if ctype not in ("text/html", "application/xhtml+xml", "text/plain", ""):
+            raise ValueError("that link is not an article page")
+        if ctype == "text/plain":
+            text = " ".join(body.split())
+        else:
+            text = "\n".join(_html_to_paragraphs(body))
+        if len(text) < 400:
+            raise ValueError(
+                "couldn't find article text on that page, paste the text instead")
+        return text[:16000]
+    raise ValueError("that link redirects too many times")
+
 
 @app.post("/api/summarize")
 async def api_summarize(request: Request):
@@ -852,6 +960,20 @@ async def api_summarize(request: Request):
     except Exception:
         body = None
     text = (body or {}).get("text") if isinstance(body, dict) else None
+    url = (body or {}).get("url") if isinstance(body, dict) else None
+
+    # URL mode: fetch the article server-side when a link is sent instead of
+    # text. Guarded hard against SSRF; see _summarize_url_guard above.
+    if (not isinstance(text, str) or not text.strip()) and isinstance(url, str) and url.strip():
+        try:
+            text = await run_in_threadpool(_fetch_article_for_summary, url.strip())
+        except ValueError as ve:
+            return FlaskJSONResponse({"ok": False, "error": str(ve)}, status_code=400)
+        except Exception as e:
+            log.warning("api_summarize url fetch failed: %s", type(e).__name__)
+            return FlaskJSONResponse(
+                {"ok": False, "error": "that page could not be fetched"}, status_code=400)
+
     if not isinstance(text, str) or not text.strip():
         return FlaskJSONResponse(
             {"ok": False, "error": "text (the content to summarize) is required"}, status_code=400)

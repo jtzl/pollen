@@ -463,5 +463,79 @@ class TestApiRateLimiter(unittest.TestCase):
         self.assertIn("fresh-client", hits)
 
 
+class _FakeSocket:
+    """getaddrinfo stub: maps hostname -> list of IPs, or raises OSError."""
+    IPPROTO_TCP = 6
+
+    def __init__(self, table):
+        self.table = table
+
+    def getaddrinfo(self, host, port, proto=None):
+        if host not in self.table:
+            raise OSError("NXDOMAIN")
+        return [(2, 1, 6, "", (ip, port)) for ip in self.table[host]]
+
+
+def _load_url_guard(dns_table):
+    """Extract _summarize_url_guard from fastapi_app.py (torch-heavy, so no
+    import) and bind it to a fake resolver."""
+    import ipaddress
+
+    src = (REPO / "fastapi_app.py").read_text(encoding="utf-8")
+    m = re.search(r"^def _summarize_url_guard\(.*?(?=^\S)", src, re.S | re.M)
+    if not m:
+        raise AssertionError("_summarize_url_guard not found in fastapi_app.py (renamed?)")
+    ns = {"socket": _FakeSocket(dns_table), "ipaddress": ipaddress}
+    exec(m.group(0), ns)
+    return ns["_summarize_url_guard"]
+
+
+class TestSummarizeUrlGuard(unittest.TestCase):
+    """SSRF guard for the summarizer's URL mode. Loopback reaches this app's
+    key-exempt routes and 169.254.169.254 is the EC2 credential store, so a
+    user-supplied URL must never resolve anywhere non-public."""
+
+    def test_public_host_passes_and_pins_an_ip(self):
+        guard = _load_url_guard({"example.com": ["93.184.216.34"]})
+        self.assertEqual(guard("https://example.com/article"),
+                         ("example.com", 443, "93.184.216.34"))
+
+    def test_loopback_blocked(self):
+        guard = _load_url_guard({"evil.test": ["127.0.0.1"]})
+        with self.assertRaises(ValueError):
+            guard("http://evil.test/")
+
+    def test_private_ranges_blocked(self):
+        for ip in ("10.0.0.5", "192.168.1.1", "172.16.0.9", "::1", "fd00::1"):
+            guard = _load_url_guard({"evil.test": [ip]})
+            with self.assertRaises(ValueError):
+                guard("http://evil.test/")
+
+    def test_ec2_metadata_blocked(self):
+        guard = _load_url_guard({"evil.test": ["169.254.169.254"]})
+        with self.assertRaises(ValueError):
+            guard("http://evil.test/")
+
+    def test_one_private_record_poisons_a_mixed_host(self):
+        guard = _load_url_guard({"evil.test": ["93.184.216.34", "127.0.0.1"]})
+        with self.assertRaises(ValueError):
+            guard("http://evil.test/")
+
+    def test_non_http_scheme_blocked(self):
+        guard = _load_url_guard({"example.com": ["93.184.216.34"]})
+        for url in ("ftp://example.com/", "file:///etc/passwd", "gopher://example.com/"):
+            with self.assertRaises(ValueError):
+                guard(url)
+
+    def test_odd_port_blocked(self):
+        guard = _load_url_guard({"example.com": ["93.184.216.34"]})
+        with self.assertRaises(ValueError):
+            guard("http://example.com:5001/")
+
+    def test_unresolvable_host_blocked(self):
+        guard = _load_url_guard({})
+        with self.assertRaises(ValueError):
+            guard("https://nonexistent.test/")
+
 if __name__ == "__main__":
     unittest.main()
