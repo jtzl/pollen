@@ -79,3 +79,5 @@ SECRETS.local.md
 rag_diag.py
 # Local-only design sketches and staged docs (never commit or push)
 PLANS.local.md
+# Local-only weekly task record (never commit or push)
+WEEKLY_TASKS.md
