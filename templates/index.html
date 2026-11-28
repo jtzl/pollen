@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link href="./static/style.css?v=27" rel="stylesheet">
+  <link href="./static/style.css?v=28" rel="stylesheet">
   <!-- Marked.js for Markdown rendering -->
 </head>
 <body class="bg-gray-50 dark:bg-surface-300 text-gray-800 dark:text-gray-200 h-screen flex overflow-hidden chat-empty">
@@ -452,7 +452,11 @@
       if (!menu.contains(ev.target) && !(btn && btn.contains(ev.target))) closeHeaderMenu();
     });
     document.addEventListener('keydown', function(ev) {
-      if (ev.key === 'Escape') closeHeaderMenu();
+      if (ev.key === 'Escape') {
+        closeHeaderMenu();
+        if (summarizeModeOpen) toggleSummarizeMode();
+        if (imageModeOpen) toggleImageMode();
+      }
     });
 
     // ==================== Image Generation ====================
