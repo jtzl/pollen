@@ -862,6 +862,8 @@ a.text-accent-400 { color: #0d0d0d !important; }
 .sum-tool:hover { color: #0d0d0d; background: #f0f0f0; }
 .sum-card { background: #f4f4f4; border-radius: 12px; padding: 10px 14px; }
 .sum-card p { font-size: 14px; line-height: 1.6; color: #0d0d0d; margin: 0; }
+.sum-count { font-size: 10px; color: #8f8f8f; font-variant-numeric: tabular-nums; }
+.sum-count.near-cap { color: #0d0d0d; font-weight: 600; }
 #summarize-elapsed { display: inline-block; margin-top: 4px; }
 
 /* New Chat button */

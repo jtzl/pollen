@@ -386,5 +386,82 @@ class FollowupSearchQuery(unittest.TestCase):
         self.assertIn("purr", q)
 
 
+def _load_rate_limiter(fake_time):
+    """Extract _api_rate_limited from fastapi_app.py (torch-heavy, so no
+    import) and bind it to a fresh hits map and a controllable clock."""
+    import collections
+    import threading
+
+    src = (REPO / "fastapi_app.py").read_text(encoding="utf-8")
+    m = re.search(r"^def _api_rate_limited\(.*?(?=^\S)", src, re.S | re.M)
+    if not m:
+        raise AssertionError("_api_rate_limited not found in fastapi_app.py (renamed?)")
+    ns = {
+        "time": fake_time,
+        "collections": collections,
+        "_api_hits_lock": threading.Lock(),
+        "_api_hits": {},
+    }
+    exec(m.group(0), ns)
+    return ns["_api_rate_limited"], ns["_api_hits"]
+
+
+class _FakeTime:
+    def __init__(self, start=1000.0):
+        self.now = start
+
+    def time(self):
+        return self.now
+
+
+class TestApiRateLimiter(unittest.TestCase):
+    """The sliding-window limiter guards every external API route, including
+    the keyless /api/summarize behind the page's summarizer panel. These pin
+    the window arithmetic, bucket isolation and the pruning that keeps the
+    hits map bounded (commits 8ed6d27, 8c3d0fa)."""
+
+    def test_allows_up_to_limit_then_blocks(self):
+        limited, _ = _load_rate_limiter(_FakeTime())
+        for _ in range(4):
+            self.assertFalse(limited("sum:1.2.3.4", 4))
+        self.assertTrue(limited("sum:1.2.3.4", 4))
+
+    def test_window_slides_after_60s(self):
+        clock = _FakeTime()
+        limited, _ = _load_rate_limiter(clock)
+        for _ in range(4):
+            self.assertFalse(limited("sum:1.2.3.4", 4))
+        self.assertTrue(limited("sum:1.2.3.4", 4))
+        clock.now += 61
+        self.assertFalse(limited("sum:1.2.3.4", 4))
+
+    def test_buckets_are_independent(self):
+        # The same client exhausting the summarize bucket must not consume
+        # its image or generate quota: the routes prefix the client id.
+        limited, _ = _load_rate_limiter(_FakeTime())
+        for _ in range(4):
+            limited("sum:1.2.3.4", 4)
+        self.assertTrue(limited("sum:1.2.3.4", 4))
+        self.assertFalse(limited("img:1.2.3.4", 2))
+        self.assertFalse(limited("1.2.3.4", 6))
+
+    def test_clients_are_independent(self):
+        limited, _ = _load_rate_limiter(_FakeTime())
+        for _ in range(4):
+            limited("sum:1.2.3.4", 4)
+        self.assertTrue(limited("sum:1.2.3.4", 4))
+        self.assertFalse(limited("sum:5.6.7.8", 4))
+
+    def test_stale_clients_pruned_so_map_stays_bounded(self):
+        clock = _FakeTime()
+        limited, hits = _load_rate_limiter(clock)
+        for i in range(4200):
+            limited("scan:%d" % i, 4)
+        clock.now += 301  # all of those are now stale
+        limited("fresh-client", 4)  # one call past the 4096 threshold prunes
+        self.assertLess(len(hits), 4200)
+        self.assertIn("fresh-client", hits)
+
+
 if __name__ == "__main__":
     unittest.main()

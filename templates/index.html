@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link href="./static/style.css?v=26" rel="stylesheet">
+  <link href="./static/style.css?v=27" rel="stylesheet">
   <!-- Marked.js for Markdown rendering -->
 </head>
 <body class="bg-gray-50 dark:bg-surface-300 text-gray-800 dark:text-gray-200 h-screen flex overflow-hidden chat-empty">
@@ -147,12 +147,14 @@
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
           </button>
         </div>
-        <textarea id="summarize-input" rows="5" maxlength="16000"
+        <textarea id="summarize-input" rows="5" maxlength="16000" oninput="updateSumCount()"
           placeholder="Paste a full-length article here for a one-sentence summary..."
           class="w-full bg-gray-100 dark:bg-panel-100 rounded-lg border border-black/10 dark:border-white/10 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 placeholder-gray-500 outline-none focus:border-accent-500/50 transition-colors resize-y"></textarea>
-        <div class="flex items-start justify-between gap-3 mt-1.5">
+        <div class="flex justify-end"><span id="summarize-count" class="sum-count">0 / 16,000</span></div>
+        <div class="flex items-start justify-between gap-3 mt-1.5 flex-wrap">
           <span class="text-[10px] text-gray-500 leading-relaxed">Experimental research model (NCM) running on a community GPU, separate from chat. Works best on full-length news-style articles; short text confuses it and results can be rough.</span>
-          <div class="flex items-center gap-1 flex-shrink-0">
+          <div class="flex items-center gap-1 flex-shrink-0 ml-auto">
+            <button id="summarize-example" onclick="fillSummarizeExample()" class="sum-tool">Try an example</button>
             <button id="summarize-clear" onclick="clearSummarize()" class="sum-tool">Clear</button>
             <button id="summarize-btn" onclick="summarizeArticle()"
               class="px-4 py-2 rounded-lg bg-accent-500 hover:bg-accent-600 text-white text-sm font-medium transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0">
@@ -520,9 +522,13 @@
             data.gen_seconds != null ? 'Summarized in ' + Number(data.gen_seconds).toFixed(2) + 's' : '';
           result.classList.remove('hidden');
         } else {
-          errorEl.textContent = data.error === 'summarizer offline'
-            ? 'The summarizer is offline right now, try again later.'
-            : (data.error || 'Summarization failed');
+          var msg = data.error || 'Summarization failed';
+          if (/rate limited/i.test(msg)) {
+            msg = 'That is the limit for now. Give it a minute and try again.';
+          } else if (msg === 'summarizer offline') {
+            msg = 'The summarizer is offline right now, try again later.';
+          }
+          errorEl.textContent = msg;
           errorEl.classList.remove('hidden');
         }
       })
@@ -579,6 +585,34 @@
     function clearSummarize() {
       var inputEl = document.getElementById('summarize-input');
       inputEl.value = '';
+      updateSumCount();
+      document.getElementById('summarize-result').classList.add('hidden');
+      document.getElementById('summarize-error').classList.add('hidden');
+      inputEl.focus();
+    }
+
+    function updateSumCount() {
+      var inputEl = document.getElementById('summarize-input');
+      var countEl = document.getElementById('summarize-count');
+      if (!inputEl || !countEl) return;
+      var n = inputEl.value.length;
+      countEl.textContent = n.toLocaleString() + ' / 16,000';
+      // Ink, not grey, when the 16000-char cap is close enough to matter.
+      if (n >= 15200) countEl.classList.add('near-cap');
+      else countEl.classList.remove('near-cap');
+    }
+
+    var SUM_EXAMPLE = [
+      'Scientists at a European research consortium have reported a record efficiency for a new generation of solar panels, saying the technology could cut the cost of renewable electricity within a decade. The panels, which pair a conventional silicon cell with a thin layer of a crystal called perovskite, converted just over a third of the sunlight that hit them into electricity during laboratory tests. Standard rooftop panels typically manage a quarter or less.',
+      'The team said the tandem design works because the two materials absorb different parts of the light spectrum, so less of the incoming energy is wasted as heat. Perovskite cells have been studied for more than a decade, but early versions degraded within weeks when exposed to moisture and heat. The researchers say their latest prototypes survived a simulated year of outdoor weathering with only a small loss of output, thanks to a new sealing layer developed with an industrial partner.',
+      'Independent experts called the results promising but cautioned that manufacturing the new cells at scale remains the biggest hurdle. The production lines that make today’s panels would need significant changes, and the industry has been burned before by laboratory records that never translated into products. The price of conventional panels has also kept falling, raising the bar any new technology has to clear.',
+      'The consortium plans to run outdoor trials at three sites next year, in climates ranging from coastal to high desert, and says the first commercial tandem panels could reach the market before the end of the decade. If the efficiency gains hold up outside the laboratory, the group estimates the technology could reduce the land and materials needed for a solar farm of a given output by roughly a quarter.'
+    ].join('\n\n');
+
+    function fillSummarizeExample() {
+      var inputEl = document.getElementById('summarize-input');
+      inputEl.value = SUM_EXAMPLE;
+      updateSumCount();
       document.getElementById('summarize-result').classList.add('hidden');
       document.getElementById('summarize-error').classList.add('hidden');
       inputEl.focus();
