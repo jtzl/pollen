@@ -71,31 +71,31 @@
           <span id="status-text" class="hidden sm:inline">Connecting...</span>
         </div>
         <div class="relative">
-          <button id="header-menu-btn" onclick="toggleHeaderMenu(event)" class="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 transition-colors" title="Menu" aria-haspopup="true">
+          <button id="header-menu-btn" onclick="toggleHeaderMenu(event)" class="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 transition-colors" title="Menu" aria-label="Menu" aria-haspopup="true" aria-expanded="false" aria-controls="header-menu">
             <svg class="w-5 h-5 text-gray-600 dark:text-gray-400" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM12.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM18.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0z"/></svg>
           </button>
-          <div id="header-menu" class="hidden absolute right-0 mt-1 w-72 rounded-xl py-1.5 z-50">
-            <button id="summarize-mode-btn" class="hmenu-item" onclick="headerMenuGo(toggleSummarizeMode)">
+          <div id="header-menu" role="menu" aria-label="Pollen menu" class="hidden absolute right-0 mt-1 w-72 rounded-xl py-1.5 z-50">
+            <button id="summarize-mode-btn" role="menuitem" class="hmenu-item" onclick="headerMenuGo(toggleSummarizeMode)">
               <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg>
               Summarize an Article
               <span class="hmenu-tag">Experimental</span>
             </button>
             {% if image_enabled %}
-            <button id="image-mode-btn" class="hmenu-item" onclick="headerMenuGo(toggleImageMode)">
+            <button id="image-mode-btn" role="menuitem" class="hmenu-item" onclick="headerMenuGo(toggleImageMode)">
               <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5A2.25 2.25 0 0022.5 18.75V5.25A2.25 2.25 0 0020.25 3H3.75A2.25 2.25 0 001.5 5.25v13.5A2.25 2.25 0 003.75 21z"/></svg>
               Generate Image
               <span class="hmenu-tag">Beta</span>
             </button>
             {% endif %}
-            <button class="hmenu-item" onclick="headerMenuGo(openNetworkStatus)">
+            <button role="menuitem" class="hmenu-item" onclick="headerMenuGo(openNetworkStatus)">
               <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.348 14.652a3.75 3.75 0 010-5.304m5.304 0a3.75 3.75 0 010 5.304m-7.425 2.121a6.75 6.75 0 010-9.546m9.546 0a6.75 6.75 0 010 9.546M5.106 18.894c-3.808-3.807-3.808-9.98 0-13.788m13.788 0c3.808 3.807 3.808 9.98 0 13.788M12 12h.008v.008H12V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z"/></svg>
               Network Status
             </button>
-            <button class="hmenu-item" onclick="headerMenuGo(openSources)">
+            <button role="menuitem" class="hmenu-item" onclick="headerMenuGo(openSources)">
               <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"/></svg>
               Curated Sources
             </button>
-            <button class="hmenu-item" onclick="headerMenuGo(openSettings)">
+            <button role="menuitem" class="hmenu-item" onclick="headerMenuGo(openSettings)">
               <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3" stroke-width="1.5"/></svg>
               Settings
             </button>
@@ -127,7 +127,7 @@
     </main>
 
     <!-- Error Banner -->
-    <div id="error-banner" class="hidden px-4 py-2 bg-red-500/10 border-t border-red-500/20 text-red-300 text-xs text-center flex items-center justify-center gap-2">
+    <div id="error-banner" role="alert" class="hidden px-4 py-2 bg-red-500/10 border-t border-red-500/20 text-red-300 text-xs text-center flex items-center justify-center gap-2">
       <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
       <span id="error-text"></span>
       <button onclick="retryConnection()" class="ml-1 underline hover:text-red-200 font-medium">Retry</button>
@@ -143,11 +143,11 @@
             <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Article Summarizer</span>
             <span id="summarize-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-accent-500/20 text-accent-400 font-medium">Experimental</span>
           </div>
-          <button onclick="toggleSummarizeMode()" class="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 transition-colors">
+          <button onclick="toggleSummarizeMode()" aria-label="Close article summarizer" class="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 transition-colors">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
           </button>
         </div>
-        <textarea id="summarize-input" rows="5" maxlength="16000" oninput="updateSumCount()"
+        <textarea id="summarize-input" rows="5" maxlength="16000" oninput="updateSumCount()" aria-label="Article text or a link to an article"
           placeholder="Paste a full-length article, or a link to one, for a one-sentence summary..."
           class="w-full bg-gray-100 dark:bg-panel-100 rounded-lg border border-black/10 dark:border-white/10 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 placeholder-gray-500 outline-none focus:border-accent-500/50 transition-colors resize-y"></textarea>
         <div class="flex justify-end"><span id="summarize-count" class="sum-count">0 / 16,000</span></div>
@@ -166,7 +166,7 @@
           <div class="typing-dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
           <span id="summarize-loading-label" class="text-sm text-gray-600 dark:text-gray-400">Summarizing...</span>
         </div>
-        <div id="summarize-result" class="hidden mt-3">
+        <div id="summarize-result" aria-live="polite" class="hidden mt-3">
           <div class="flex items-center justify-between mb-1">
             <span class="sum-label">SUMMARY</span>
             <button id="summarize-copy" onclick="copySummary()" class="sum-tool">Copy</button>
@@ -174,7 +174,7 @@
           <div class="sum-card"><p id="summarize-output"></p></div>
           <div><span id="summarize-elapsed" class="text-[10px] text-gray-500"></span></div>
         </div>
-        <div id="summarize-error" class="hidden mt-3 text-sm text-red-400"></div>
+        <div id="summarize-error" role="alert" class="hidden mt-3 text-sm text-red-400"></div>
       </div>
     </div>
 
@@ -187,12 +187,12 @@
             <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Image Generation</span>
             <span class="text-[10px] px-1.5 py-0.5 rounded bg-accent-500/20 text-accent-400 font-medium">Beta</span>
           </div>
-          <button onclick="toggleImageMode()" class="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 transition-colors">
+          <button onclick="toggleImageMode()" aria-label="Close image generation" class="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 transition-colors">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
           </button>
         </div>
         <div class="flex items-end gap-2">
-          <input id="image-prompt" type="text" placeholder="Describe the image you want to generate..."
+          <input id="image-prompt" type="text" aria-label="Image description" placeholder="Describe the image you want to generate..."
             class="flex-1 bg-gray-100 dark:bg-panel-100 rounded-lg border border-black/10 dark:border-white/10 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 placeholder-gray-500 outline-none focus:border-accent-500/50 transition-colors"
             onkeydown="if(event.key==='Enter')generateImage()">
           <button id="image-gen-btn" onclick="generateImage()"
@@ -214,7 +214,7 @@
             <a id="image-download" href="" download class="text-[10px] text-accent-400 hover:text-accent-300 transition-colors">Download</a>
           </div>
         </div>
-        <div id="image-error" class="hidden mt-3 text-sm text-red-400"></div>
+        <div id="image-error" role="alert" class="hidden mt-3 text-sm text-red-400"></div>
       </div>
     </div>
 
@@ -436,10 +436,15 @@
     // ==================== Header menu ====================
     function toggleHeaderMenu(e) {
       if (e) e.stopPropagation();
-      document.getElementById('header-menu').classList.toggle('hidden');
+      var menu = document.getElementById('header-menu');
+      menu.classList.toggle('hidden');
+      var btn = document.getElementById('header-menu-btn');
+      if (btn) btn.setAttribute('aria-expanded', menu.classList.contains('hidden') ? 'false' : 'true');
     }
     function closeHeaderMenu() {
       document.getElementById('header-menu').classList.add('hidden');
+      var btn = document.getElementById('header-menu-btn');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
     }
     function headerMenuGo(fn) {
       closeHeaderMenu();
