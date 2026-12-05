@@ -752,6 +752,12 @@ async def api_v1_generate(request: Request):
             if _key not in _keys:
                 return FlaskJSONResponse(
                     {"ok": False, "error": "missing or invalid API key"}, status_code=401)
+            _key_acl = getattr(config, "API_KEY_IP_ALLOWLIST", {})
+            if _key in _key_acl and not _api_ip_allowed(_client, _key_acl[_key]):
+                log.warning("api_v1_generate key used from unlisted IP client=%s key=...%s",
+                            _client, _key[-4:])
+                return FlaskJSONResponse(
+                    {"ok": False, "error": "forbidden"}, status_code=403)
         if _api_rate_limited(_client, getattr(config, "API_RATE_LIMIT", 6)):
             log.warning("api_v1_generate rate limited client=%s", _client)
             return FlaskJSONResponse(
@@ -826,6 +832,12 @@ async def api_v1_summarize(request: Request):
             if _key not in _keys:
                 return FlaskJSONResponse(
                     {"ok": False, "error": "missing or invalid API key"}, status_code=401)
+            _key_acl = getattr(config, "API_KEY_IP_ALLOWLIST", {}) if config else {}
+            if _key in _key_acl and not _api_ip_allowed(_client, _key_acl[_key]):
+                log.warning("api_v1_summarize key used from unlisted IP client=%s key=...%s",
+                            _client, _key[-4:])
+                return FlaskJSONResponse(
+                    {"ok": False, "error": "forbidden"}, status_code=403)
         if _api_rate_limited(_client, getattr(config, "API_RATE_LIMIT", 6)):
             log.warning("api_v1_summarize rate limited client=%s", _client)
             return FlaskJSONResponse(

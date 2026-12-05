@@ -91,6 +91,20 @@ API_RATE_LIMIT = int(os.getenv("API_RATE_LIMIT", "6"))
 # production homosapien server address is confirmed with JT/Yoren. Keys and
 # rate limits still apply to allowlisted callers; loopback is always exempt.
 API_IP_ALLOWLIST = tuple(a.strip() for a in os.getenv("API_IP_ALLOWLIST", "").split(",") if a.strip())
+# Per-key IP lock for the keyed routes (/api/v1/generate, /api/v1/summarize):
+# JSON mapping of key -> list of IPs/CIDRs it may be used from. A key not in
+# the mapping works from anywhere (so a dev key can stay unrestricted while
+# the production key is pinned to its server). Requested by JT 2026-12-06
+# ("lock it down") after an unclaimed box was seen calling with a valid key.
+import json as _json
+_key_acl_raw = os.getenv("POLLEN_API_KEY_IP_ALLOWLIST", "").strip()
+try:
+    API_KEY_IP_ALLOWLIST = {
+        str(k): tuple(str(ip) for ip in v)
+        for k, v in (_json.loads(_key_acl_raw) if _key_acl_raw else {}).items()
+    }
+except (ValueError, TypeError, AttributeError):
+    API_KEY_IP_ALLOWLIST = {}
 
 # ==================== Network Settings ====================
 _peers_env = os.getenv("DHT_INITIAL_PEERS", "")
