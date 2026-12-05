@@ -687,6 +687,26 @@ def _api_client(request):
     return host, host not in ("127.0.0.1", "::1")
 
 
+def _api_ip_allowed(client, allowlist):
+    """True when the external client's IP is inside the configured allowlist.
+    An empty allowlist allows everyone (the feature is off). A client that is
+    not a parseable IP is refused while the allowlist is active, because it
+    cannot be matched against it."""
+    if not allowlist:
+        return True
+    try:
+        ip = ipaddress.ip_address(client)
+    except ValueError:
+        return False
+    for entry in allowlist:
+        try:
+            if ip in ipaddress.ip_network(entry, strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def _api_rate_limited(client, limit):
     """Sliding 60s window per client. Also prunes dead clients so the map
     cannot grow without bound under scanning traffic."""
@@ -721,6 +741,10 @@ async def api_v1_generate(request: Request):
     # Checked before any heavy work; loopback (the bots) skips both.
     _client, _external = _api_client(request)
     if _external:
+        if not _api_ip_allowed(_client, getattr(config, "API_IP_ALLOWLIST", ())):
+            log.warning("api_v1_generate refused by IP allowlist client=%s", _client)
+            return FlaskJSONResponse(
+                {"ok": False, "error": "forbidden"}, status_code=403)
         _keys = getattr(config, "API_KEYS", frozenset())
         if _keys:
             _auth = request.headers.get("authorization", "")
@@ -891,6 +915,18 @@ def _summarize_url_guard(url):
     return host, port, ips[0]
 
 
+def _parse_fetch_meta(meta):
+    """(code, ctype, redirect) from the newline-separated curl -w trailer.
+    Newlines, not spaces: content_type can contain a space ("text/html;
+    charset=UTF-8"), which used to push the redirect URL into the wrong
+    field and break every redirect that carried a charset."""
+    parts = meta.strip("\n").split("\n", 2)
+    code = parts[0].strip() if parts else ""
+    ctype = (parts[1] if len(parts) > 1 else "").split(";")[0].strip().lower()
+    redirect = parts[2].strip() if len(parts) > 2 else ""
+    return code, ctype, redirect
+
+
 def _fetch_article_for_summary(url):
     """GET a validated article URL and reduce it to plain text for NCM.
 
@@ -909,7 +945,7 @@ def _fetch_article_for_summary(url):
             "--resolve", "%s:%d:%s" % (host, port, ip),
             "-H", "User-Agent: Mozilla/5.0 (compatible; PollenSummarizer/1.0)",
             "-H", "Accept: text/html,text/plain;q=0.9,*/*;q=0.1",
-            "-w", marker + "%{http_code} %{content_type} %{redirect_url}",
+            "-w", marker + "%{http_code}\n%{content_type}\n%{redirect_url}",
             "--", url,
         ]
         try:
@@ -921,17 +957,19 @@ def _fetch_article_for_summary(url):
         if marker not in out:
             raise ValueError("that page could not be fetched")
         body, meta = out.rsplit(marker, 1)
-        meta_parts = meta.strip().split(" ", 2)
-        code = meta_parts[0] if meta_parts else ""
-        ctype = (meta_parts[1] if len(meta_parts) > 1 else "").split(";")[0].lower()
-        redirect = meta_parts[2].strip() if len(meta_parts) > 2 else ""
+        code, ctype, redirect = _parse_fetch_meta(meta)
         if code in ("301", "302", "303", "307", "308"):
             if not redirect:
                 raise ValueError("that page could not be fetched")
             url = redirect  # re-validated at the top of the loop
             continue
         if code != "200":
-            raise ValueError("that page answered with an error (%s)" % (code or "no response"))
+            if code in ("", "000"):
+                raise ValueError("that page could not be reached")
+            if code in ("401", "402", "403", "451"):
+                raise ValueError(
+                    "that page blocks automated readers (%s), paste the article text instead" % code)
+            raise ValueError("that page answered with an error (%s)" % code)
         if ctype not in ("text/html", "application/xhtml+xml", "text/plain", ""):
             raise ValueError("that link is not an article page")
         if ctype == "text/plain":

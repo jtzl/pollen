@@ -414,6 +414,100 @@ class _FakeTime:
         return self.now
 
 
+def _load_fetch_meta_parser():
+    """Extract _parse_fetch_meta from fastapi_app.py (torch-heavy, so no import)."""
+    src = (REPO / "fastapi_app.py").read_text(encoding="utf-8")
+    m = re.search(r"^def _parse_fetch_meta\(.*?(?=^\S)", src, re.S | re.M)
+    if not m:
+        raise AssertionError("_parse_fetch_meta not found in fastapi_app.py (renamed?)")
+    ns = {}
+    exec(m.group(0), ns)
+    return ns["_parse_fetch_meta"]
+
+
+class TestFetchMetaParsing(unittest.TestCase):
+    """The curl -w trailer for the summarizer's URL fetch. Fields are
+    newline-separated because content_type can contain a space
+    ("text/html; charset=UTF-8"): the old space-split pushed the redirect
+    URL into the wrong field, so every charset-carrying redirect was
+    refused as "only http(s) links can be fetched" (found 2026-12-05 on an
+    NPR 301)."""
+
+    def setUp(self):
+        self.parse = _load_fetch_meta_parser()
+
+    def test_redirect_with_charset_content_type(self):
+        code, ctype, redirect = self.parse(
+            "301\ntext/html; charset=UTF-8\nhttps://www.npr.org/sections/news/")
+        self.assertEqual(code, "301")
+        self.assertEqual(ctype, "text/html")
+        self.assertEqual(redirect, "https://www.npr.org/sections/news/")
+
+    def test_plain_200(self):
+        code, ctype, redirect = self.parse("200\ntext/html\n")
+        self.assertEqual((code, ctype, redirect), ("200", "text/html", ""))
+
+    def test_empty_content_type(self):
+        code, ctype, redirect = self.parse("200\n\n")
+        self.assertEqual((code, ctype, redirect), ("200", "", ""))
+
+    def test_failed_connection(self):
+        code, ctype, redirect = self.parse("000\n\n")
+        self.assertEqual(code, "000")
+
+
+def _load_ip_allowlist():
+    """Extract _api_ip_allowed from fastapi_app.py (torch-heavy, so no import)."""
+    import ipaddress
+
+    src = (REPO / "fastapi_app.py").read_text(encoding="utf-8")
+    m = re.search(r"^def _api_ip_allowed\(.*?(?=^\S)", src, re.S | re.M)
+    if not m:
+        raise AssertionError("_api_ip_allowed not found in fastapi_app.py (renamed?)")
+    ns = {"ipaddress": ipaddress}
+    exec(m.group(0), ns)
+    return ns["_api_ip_allowed"]
+
+
+class TestApiIpAllowlist(unittest.TestCase):
+    """API_IP_ALLOWLIST on /api/v1/generate: empty means off (everyone passes,
+    today's behavior); set, only listed IPs or CIDR members pass. The flag
+    ships OFF until the homosapien production address is confirmed."""
+
+    def setUp(self):
+        self.allowed = _load_ip_allowlist()
+
+    def test_empty_allowlist_allows_everyone(self):
+        self.assertTrue(self.allowed("139.162.82.70", ()))
+        self.assertTrue(self.allowed("not-an-ip", ()))
+
+    def test_exact_ip_match(self):
+        acl = ("145.79.29.46", "145.79.24.154")
+        self.assertTrue(self.allowed("145.79.29.46", acl))
+        self.assertTrue(self.allowed("145.79.24.154", acl))
+        self.assertFalse(self.allowed("139.162.82.70", acl))
+
+    def test_cidr_match(self):
+        acl = ("145.79.0.0/16",)
+        self.assertTrue(self.allowed("145.79.29.46", acl))
+        self.assertFalse(self.allowed("146.79.29.46", acl))
+
+    def test_unparseable_client_refused_when_active(self):
+        acl = ("145.79.29.46",)
+        self.assertFalse(self.allowed("?", acl))
+        self.assertFalse(self.allowed("evil, 145.79.29.46", acl))
+
+    def test_bad_allowlist_entry_skipped_not_fatal(self):
+        acl = ("not-a-network", "145.79.29.46")
+        self.assertTrue(self.allowed("145.79.29.46", acl))
+        self.assertFalse(self.allowed("139.162.82.70", acl))
+
+    def test_ipv6_client(self):
+        acl = ("2a01:4f8::/32",)
+        self.assertTrue(self.allowed("2a01:4f8:1:2::3", acl))
+        self.assertFalse(self.allowed("2a02:4f8:1:2::3", acl))
+
+
 class TestApiRateLimiter(unittest.TestCase):
     """The sliding-window limiter guards every external API route, including
     the keyless /api/summarize behind the page's summarizer panel. These pin

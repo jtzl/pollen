@@ -85,6 +85,12 @@ API_KEYS = frozenset(k.strip() for k in os.getenv("POLLEN_API_KEYS", "").split("
 # minute, enforced with or without keys. Generation takes ~30-60s, so 6/min
 # already exceeds what one honest client can consume.
 API_RATE_LIMIT = int(os.getenv("API_RATE_LIMIT", "6"))
+# Optional IP allowlist for external /api/v1/generate calls (the homosapien
+# integration). Empty (the default) means no IP restriction, today's behavior.
+# Set a comma-separated list of IPs or CIDR networks in the hub .env once the
+# production homosapien server address is confirmed with JT/Yoren. Keys and
+# rate limits still apply to allowlisted callers; loopback is always exempt.
+API_IP_ALLOWLIST = tuple(a.strip() for a in os.getenv("API_IP_ALLOWLIST", "").split(",") if a.strip())
 
 # ==================== Network Settings ====================
 _peers_env = os.getenv("DHT_INITIAL_PEERS", "")
