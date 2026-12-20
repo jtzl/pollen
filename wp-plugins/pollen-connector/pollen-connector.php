@@ -30,6 +30,7 @@ require_once POLLEN_CONNECTOR_DIR . 'includes/class-pollen-api.php';
 require_once POLLEN_CONNECTOR_DIR . 'includes/class-pollen-queue.php';
 require_once POLLEN_CONNECTOR_DIR . 'includes/class-pollen-summaries.php';
 require_once POLLEN_CONNECTOR_DIR . 'includes/class-pollen-agent-tasks.php';
+require_once POLLEN_CONNECTOR_DIR . 'includes/class-pollen-admin.php';
 
 /** Queue table on activation. */
 function pollen_connector_activate() {

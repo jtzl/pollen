@@ -4,6 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{{ app_name }} - Organized Ideas</title>
+  <meta name="description" content="Privacy-first web search with answers you can check. Every answer cites its sources. No ads, no tracking, nothing stored.">
+  <meta property="og:title" content="{{ app_name }} - Organized Ideas">
+  <meta property="og:description" content="Privacy-first web search with answers you can check. Every answer cites its sources. No ads, no tracking, nothing stored.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://pollen.organized.info/">
+  <meta name="twitter:card" content="summary">
   <link rel="icon" type="image/png" href="./static/logo.svg">
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -533,8 +539,14 @@
         btn.disabled = false;
         if (data.ok && data.summary) {
           document.getElementById('summarize-output').textContent = data.summary;
+          var sumSite = '';
+          if (isUrl) {
+            try { sumSite = new URL(text).hostname.replace(/^www\./, ''); } catch (e) {}
+          }
           document.getElementById('summarize-elapsed').textContent =
-            data.gen_seconds != null ? 'Summarized in ' + Number(data.gen_seconds).toFixed(2) + 's' : '';
+            data.gen_seconds != null
+              ? 'Summarized ' + (sumSite ? sumSite + ' ' : '') + 'in ' + Number(data.gen_seconds).toFixed(2) + 's'
+              : (sumSite ? 'Summarized ' + sumSite : '');
           result.classList.remove('hidden');
         } else {
           var msg = data.error || 'Summarization failed';

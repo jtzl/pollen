@@ -1,6 +1,6 @@
 # Pollen Architecture
 
-Pollen is a self-hosted chat interface for a decentralized Mixtral-8x7B model served over a Petals cluster, with a retrieval-augmented generation (RAG) pipeline for grounding answers in web and curated sources.
+Pollen is a self-hosted chat interface for a decentralized NousResearch/Nous-Hermes-2-Mixtral-8x7B-DPO model (nf4 quantized, ChatML prompt format) served over a Petals cluster, with a retrieval-augmented generation (RAG) pipeline for grounding answers in web and curated sources.
 
 This document describes the current architecture and its known limitations. The codebase has completed its migration to a layered, feature-based package served by a single FastAPI process; this document is the reference for contributors.
 
@@ -16,10 +16,15 @@ The backend is a single FastAPI application (uvicorn, systemd unit pollen-fastap
 - Images: /api/generate-image, /api/image-status and /static/generated/ served by fastapi_app.py; generation itself lives in pollen/infrastructure/image_gen.py.
 - Main page and static assets: the pre-rendered index page and /static/* served by fastapi_app.py; the template is rendered once at startup.
 - Bots: irc_bot.py and matrix_bot.py are standalone top-level processes. They do not create their own Petals client; they call /api/v1/generate over HTTP on the FastAPI process (127.0.0.1:5001) directly, bypassing the proxy.
+- Article summaries (experimental, no swarm involvement): /api/v1/summarize (key-gated) and /api/summarize (keyless, used by the page's Article Summarizer panel; its own rate limit) proxy to a small NCM model served on the 4090 over a reverse tunnel. /api/summarize also accepts {"url": ...}: the hub fetches the article itself behind an SSRF guard (public IPs only, DNS pinned, redirects re-validated, size/time caps; the URL is never logged). Chat answers never touch this model.
+
+### Request protection
+
+External callers are identified by the X-Forwarded-For header Caddy stamps; loopback callers (the bots) are exempt from all of it. /api/v1/generate and /api/v1/summarize require an API key (POLLEN_API_KEYS) and are rate-limited per client; a key can additionally be pinned to specific source IPs (POLLEN_API_KEY_IP_ALLOWLIST, JSON key-to-CIDR-list), which is how the production integration key is locked to its server while a dev key stays unrestricted. The chat WebSocket and the image and summarize routes carry per-client rate limits without keys. External generate calls must carry non-empty inputs under 16000 chars.
 
 ### The RAG pipeline
 
-1. Retrieval, in pollen/features/chat/retrieval/: rag_search.py together with rag_common, rag_curated, rag_ranking, rag_content, rag_fetchers and rag_retrieval. Together they fetch curated domains and sources, rank and filter results, fetch and score page text, and provide web search plus a direct Wikipedia fetch.
+1. Retrieval, in pollen/features/chat/retrieval/: rag_search.py together with rag_common, rag_curated, rag_ranking, rag_content, rag_fetchers, rag_retrieval and rag_scholarly. Together they fetch curated domains and sources, rank and filter results, fetch and score page text, and provide web search, scholarly search (OpenAlex, PubMed, arXiv, capped and held to a relevance bar) plus a direct Wikipedia fetch. Web search itself executes on a residential GPU node over a reverse SSH tunnel (search engines block the datacenter IP); results with non-absolute URLs are dropped at both ends so a source pill can never point at a relative redirect path.
 2. Prompt building, in pollen/features/chat/rag_pipeline.py: classifies the query, decides whether search is needed, fits the prompt to the token budget, formats context, and builds the augmented prompt.
 3. Inference, in pollen/features/chat/chat_service.py: ChatService.generate_stream runs the Petals generation loop for the streaming path (stop sequences, a minimum-length floor and citation filtering); ChatService.generate_once serves the one-shot path.
 4. Post-processing, in pollen/features/chat/postprocessing.py: a chain of cleanup steps orchestrated by strip_filler_phrases that removes filler, hedging, malformed URLs, and duplicate content, and normalizes multi-section formatting. pollen/features/chat/utils.py re-exports these plus model loading from pollen/infrastructure/model_loader.py.
@@ -73,7 +78,14 @@ The FastAPI process (uvicorn, pollen-fastapi.service) loads the Petals model cli
 
 Caddy proxies all paths, including the /api/v2/generate WebSocket, to 127.0.0.1:5001; it upgrades WebSocket connections natively, so streaming needs no special configuration. 127.0.0.1 (not localhost) is used because uvicorn binds IPv4 only.
 
-A health watchdog (watchdog.sh, run every five minutes by cron) checks /api/status on the FastAPI process and restarts pollen-fastapi if it is unresponsive; it also independently checks the local Petals block server (petals-server) and the DHT.
+A health watchdog (watchdog.sh, run every five minutes by cron) checks /api/status on the FastAPI process and restarts pollen-fastapi if it is unresponsive; it also independently checks the local Petals block server (petals-server), the DHT, all four node tunnel ports, swarm coverage and peer count, and runs an end-to-end generation probe each cycle. Its one-line verdict goes to /var/log/pollen-health.status; there is deliberately no alert delivery, reading that file is the alerting.
+
+### Side services on the GPU nodes
+
+The residential nodes run more than their Petals block servers; canonical copies of these scripts live in node-scripts/ in this repo.
+
+- 3090: pollen_search.py (the DDG web search the hub calls over the tunnel) and dht-selfcheck.py (a 5-minute systemd user timer that re-registers or restarts the node's petals-server if its blocks vanish from the DHT; it refuses to restart while nvidia-smi cannot reach the driver).
+- 4090: ncm_server.py (the NCM summarization model behind /api/v1/summarize and /api/summarize, lazy fp16 load, exposed to the hub as a tunnel port) and image_server.py (SDXL image generation; the pipeline unloads after 15 idle minutes so its ~9GB of VRAM returns to the Petals blocks, and lazily reloads on the next request). The 4090 also runs its own dht-selfcheck timer.
 
 The /api/status route reaches the swarm to report coverage. It could read the loaded model's sequence manager, but the model-free implementation is retained: it builds its own client-mode hivemind DHT from the configured initial peers and derives the block UIDs by naming convention (the DHT prefix -- the model repository name with dots replaced by hyphens -- joined to each block index), reading the block count from the model config in the offline cache. From there it calls the same get_remote_module_infos and compute_spans, so the response is unchanged.
 
