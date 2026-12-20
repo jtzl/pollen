@@ -98,6 +98,18 @@ def service_uptime_s():
         return None
 
 
+def cuda_driver_ok():
+    """False when nvidia-smi cannot talk to the driver (kernel module missing
+    after a kernel update, as on the 3090 Nov 17 and Dec 7 2026). A petals
+    restart then just dies with "float16 is not supported on CPU", so
+    restarting is pointless noise until the driver itself is fixed."""
+    try:
+        res = subprocess.run(["nvidia-smi", "-L"], capture_output=True, timeout=20)
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
 def own_peer_id():
     from hivemind.p2p.p2p_daemon_bindings.datastructures import PeerID
     with open(IDENTITY_PATH, "rb") as f:
@@ -191,6 +203,13 @@ def main():
         % (short, streak, ABSENT_THRESHOLD, peers_short))
 
     if streak < ABSENT_THRESHOLD:
+        save_state(state)
+        return 0
+
+    if not cuda_driver_ok():
+        log("DRIVER DOWN nvidia-smi cannot reach the driver - NOT restarting "
+            "%s (it would fail on CPU); fix the driver first "
+            "(swarm-troubleshooting skill, nvidia module for the running kernel)" % UNIT)
         save_state(state)
         return 0
 
