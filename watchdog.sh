@@ -285,8 +285,15 @@ else
             elif [ "$PEER_STREAK" -eq "$PEER_DROP_STREAK" ]; then
                 log "PEER DROP: num_peers fell from $PEERS_MAX to $PEERS_NOW (sustained ~15min) - a node stopped announcing. Manual check needed (coverage may still be full if the node was redundant)."
                 record_failure "cluster-peers" "num_peers fell from $PEERS_MAX to $PEERS_NOW (sustained ~15min) - a node stopped announcing" "DETECT+LOG only; manual check required"
-            elif [ $(( (PEER_STREAK - PEER_DROP_STREAK) % 6 )) -eq 0 ]; then
-                log "PEER DROP ONGOING: num_peers still $PEERS_NOW (recent max $PEERS_MAX) - node still not announcing."
+            else
+                # Record the failure EVERY cycle so the one-line health file
+                # says PROBLEM for the whole outage. Before 2026-12-20 this
+                # only ran every 6th cycle, so 5 of 6 status rewrites said OK
+                # during the Dec 7-20 3090 driver outage (peers=2 for 13 days
+                # while the session-start check read OK).
+                if [ $(( (PEER_STREAK - PEER_DROP_STREAK) % 6 )) -eq 0 ]; then
+                    log "PEER DROP ONGOING: num_peers still $PEERS_NOW (recent max $PEERS_MAX) - node still not announcing."
+                fi
                 record_failure "cluster-peers" "num_peers still $PEERS_NOW (recent max $PEERS_MAX)" "DETECT+LOG only; manual check still required"
             fi
         fi
