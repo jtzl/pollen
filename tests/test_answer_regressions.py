@@ -414,6 +414,75 @@ class _FakeTime:
         return self.now
 
 
+def _load_node_search(canned_stdout):
+    """Extract node_search from rag_fetchers.py (the package imports torch via
+    rag_common/config, so no import) and bind it to a fake subprocess whose
+    ssh call returns canned_stdout."""
+    import json as _json
+    import shlex as _shlex
+
+    src = (REPO / "pollen" / "features" / "chat" / "retrieval" / "rag_fetchers.py").read_text(encoding="utf-8")
+    # node_search is the last top-level def in the file, so the usual
+    # (?=^\S) terminator never matches; allow end-of-file too.
+    m = re.search(r"^def node_search\(.*?(?=^\S|\Z)", src, re.S | re.M)
+    if not m:
+        raise AssertionError("node_search not found in rag_fetchers.py (renamed?)")
+
+    class _Proc:
+        returncode = 0
+        stdout = canned_stdout
+        stderr = ""
+
+    class _FakeSubprocess:
+        @staticmethod
+        def run(cmd, **kwargs):
+            return _Proc()
+
+    class _NullLog:
+        def warning(self, *a, **k):
+            pass
+
+    ns = {"subprocess": _FakeSubprocess, "json": _json, "shlex": _shlex, "log": _NullLog()}
+    exec(m.group(0), ns)
+    return ns["node_search"]
+
+
+class TestNodeSearchUrlGate(unittest.TestCase):
+    """Search results with non-absolute URLs are dropped at intake. Some ddgs
+    backend intermittently returns its own relative redirect path
+    ('/go/v1/<token>') as the result URL; passed through, it became a source
+    pill linking to pollen.organized.info/go/v1/... and 404ing (seen live
+    2026-12-20, fixed in f1902c5 at both this end and pollen_search.py)."""
+
+    def _results(self, payload):
+        import json as _json
+        search = _load_node_search(_json.dumps(payload))
+        return search("any query", 8)
+
+    def test_relative_redirect_paths_dropped(self):
+        got = self._results([
+            {"title": "real", "url": "https://example.org/a", "snippet": "s1"},
+            {"title": "redirect", "url": "/go/v1/AbCdEf123", "snippet": "s2"},
+            {"title": "real2", "url": "http://example.net/b", "snippet": "s3"},
+        ])
+        self.assertEqual([r["href"] for r in got],
+                         ["https://example.org/a", "http://example.net/b"])
+
+    def test_other_junk_urls_dropped(self):
+        got = self._results([
+            {"title": "empty", "url": "", "snippet": ""},
+            {"title": "scheme", "url": "javascript:alert(1)", "snippet": ""},
+            {"title": "none", "url": None, "snippet": ""},
+            {"title": "ok", "url": "https://ok.example/x", "snippet": ""},
+        ])
+        self.assertEqual(len(got), 1)
+        self.assertEqual(got[0]["href"], "https://ok.example/x")
+
+    def test_all_dropped_means_empty_not_error(self):
+        got = self._results([{"title": "r", "url": "/go/v1/zzz", "snippet": ""}])
+        self.assertEqual(got, [])
+
+
 def _load_fetch_meta_parser():
     """Extract _parse_fetch_meta from fastapi_app.py (torch-heavy, so no import)."""
     src = (REPO / "fastapi_app.py").read_text(encoding="utf-8")
