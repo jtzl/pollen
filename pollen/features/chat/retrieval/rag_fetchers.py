@@ -117,8 +117,15 @@ def node_search(query, max_results, timelimit=None):
         for r in data:
             if not isinstance(r, dict):
                 continue
+            href = r.get("url", "")
+            # Defense in depth with pollen_search.py: some search backends
+            # intermittently return relative redirect paths ('/go/v1/<token>',
+            # seen 2026-12-20) which would render as broken source pills.
+            # Sources the reader cannot check are worse than fewer sources.
+            if not isinstance(href, str) or not href.startswith(("http://", "https://")):
+                continue
             out.append({
-                "href": r.get("url", ""),
+                "href": href,
                 "title": r.get("title", ""),
                 "body": r.get("snippet", ""),
             })

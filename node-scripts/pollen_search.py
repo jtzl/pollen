@@ -26,9 +26,17 @@ def main():
         with DDGS() as d:
             raw = list(d.text(query, max_results=n, timelimit=timelimit))
         for r in raw:
+            url = r.get('href', '')
+            # Some ddgs backends intermittently return their own relative
+            # redirect paths ('/go/v1/<token>', seen 2026-12-20) instead of
+            # the real URL. A non-absolute url makes a broken source pill on
+            # the page, so drop the result rather than show an uncheckable
+            # source.
+            if not url.startswith(('http://', 'https://')):
+                continue
             out.append({
                 'title': r.get('title', ''),
-                'url': r.get('href', ''),
+                'url': url,
                 'snippet': r.get('body', ''),
             })
     except Exception as e:

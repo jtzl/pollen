@@ -63,5 +63,5 @@ Pending: `{"status":"pending","term":...,"message":"summary coming soon"}`
 - Rate limit discipline lives in ONE place (the worker). Do not add other
   callers of `/api/v1/generate` on this site without routing them through the
   queue.
-- Not yet linted or activated anywhere: run `php -l` on each file and try it
-  on a staging site first.
+- All files pass `php -l` (PHP 8.4, checked 2026-12-20). Not yet activated
+  anywhere: try it on a staging site first.

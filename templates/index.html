@@ -224,16 +224,17 @@
         <div class="input-container relative flex items-end gap-2 bg-gray-100 dark:bg-panel-100 rounded-xl border border-black/10 dark:border-white/10 focus-within:border-accent-500/50 focus-within:shadow-[0_0_0_1px_rgba(139,92,246,0.15)] transition-all px-4 py-2.5">
           <textarea id="message-input"
             rows="1"
+            aria-label="Ask a question"
             placeholder="Search the web..."
             class="flex-1 bg-transparent outline-none resize-none text-gray-800 dark:text-gray-100 placeholder-gray-500 max-h-36 text-sm leading-relaxed"
             onkeydown="handleKeyDown(event)"
             oninput="onInputChange(this)"></textarea>
           <div class="flex items-center gap-1 flex-shrink-0 pb-0.5">
             <span id="char-count" class="text-[10px] text-gray-600 tabular-nums mr-1 hidden">0</span>
-            <button id="stop-btn" onclick="stopGenerating()" class="hidden items-center justify-center rounded-full bg-red-500 hover:bg-red-600 text-white transition-colors" title="Stop generating">
+            <button id="stop-btn" onclick="stopGenerating()" aria-label="Stop generating" class="hidden items-center justify-center rounded-full bg-red-500 hover:bg-red-600 text-white transition-colors" title="Stop generating">
               <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
             </button>
-            <button id="send-btn" onclick="sendMessage()"
+            <button id="send-btn" onclick="sendMessage()" aria-label="Send"
               class="p-1.5 rounded-lg bg-accent-500 hover:bg-accent-600 text-white transition-all disabled:opacity-20 disabled:cursor-not-allowed disabled:hover:bg-accent-500"
               disabled>
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
