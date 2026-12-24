@@ -1012,6 +1012,14 @@ async def api_summarize(request: Request):
     text = (body or {}).get("text") if isinstance(body, dict) else None
     url = (body or {}).get("url") if isinstance(body, dict) else None
 
+    # A bare link sent as text IS a URL request: summarizing the URL string
+    # itself makes the model hallucinate an article that never existed.
+    if isinstance(text, str) and not url:
+        _t = text.strip()
+        if (_t.lower().startswith(("http://", "https://"))
+                and " " not in _t and "\n" not in _t and len(_t) < 2048):
+            url, text = _t, None
+
     # URL mode: fetch the article server-side when a link is sent instead of
     # text. Guarded hard against SSRF; see _summarize_url_guard above.
     if (not isinstance(text, str) or not text.strip()) and isinstance(url, str) and url.strip():
