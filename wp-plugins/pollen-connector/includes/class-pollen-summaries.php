@@ -77,8 +77,11 @@ class Pollen_Summaries {
 
 	/** Called by the worker on success. */
 	public static function store_result( $term_id, $text, $sources ) {
-		update_term_meta( $term_id, self::META_SUMMARY, wp_kses_post( $text ) );
-		update_term_meta( $term_id, self::META_SOURCES, wp_json_encode( array_slice( $sources, 0, 10 ) ) );
+		// wp_slash: the meta API unslashes values, which strips the escape
+		// backslashes out of JSON (quotes and \uXXXX in source titles) and
+		// out of the text itself.
+		update_term_meta( $term_id, self::META_SUMMARY, wp_slash( wp_kses_post( $text ) ) );
+		update_term_meta( $term_id, self::META_SOURCES, wp_slash( wp_json_encode( array_slice( $sources, 0, 10 ) ) ) );
 		update_term_meta( $term_id, self::META_GENERATED, time() );
 		update_term_meta( $term_id, self::META_STATUS, 'fresh' );
 	}

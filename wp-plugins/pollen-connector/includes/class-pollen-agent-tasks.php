@@ -127,7 +127,7 @@ class Pollen_Agent_Tasks {
 		}
 		$phrase   = get_post_meta( $post_id, 'schedule_phrase', true );
 		$schedule = self::parse_schedule( $phrase );
-		update_post_meta( $post_id, 'schedule_parsed', wp_json_encode( $schedule ) );
+		update_post_meta( $post_id, 'schedule_parsed', wp_slash( wp_json_encode( $schedule ) ) );
 		update_post_meta( $post_id, 'schedule_fallback_used', $schedule['parsed'] ? '0' : '1' );
 		update_post_meta( $post_id, 'next_run_at', self::next_run( $schedule, time() ) );
 	}
@@ -171,10 +171,13 @@ class Pollen_Agent_Tasks {
 			'post_author'  => $task->post_author,
 			'post_parent'  => $task_id,
 			'post_title'   => $task->post_title . ' - ' . wp_date( 'Y-m-d H:i' ),
-			'post_content' => wp_kses_post( $text ),
+			// wp_slash: wp_insert_post and the meta API unslash their input,
+			// which would strip backslashes out of the text and break the
+			// sources JSON (quotes and \uXXXX in titles).
+			'post_content' => wp_slash( wp_kses_post( $text ) ),
 		) );
 		if ( $result_id && ! is_wp_error( $result_id ) ) {
-			update_post_meta( $result_id, 'pollen_sources', wp_json_encode( array_slice( $sources, 0, 10 ) ) );
+			update_post_meta( $result_id, 'pollen_sources', wp_slash( wp_json_encode( array_slice( $sources, 0, 10 ) ) ) );
 		}
 		if ( 'email' === get_post_meta( $task_id, 'delivery', true ) ) {
 			$user = get_userdata( $task->post_author );

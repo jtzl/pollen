@@ -56,6 +56,20 @@ Pollen.
 
 Pending: `{"status":"pending","term":...,"message":"summary coming soon"}`
 
+## Admin page
+
+Tools -> Pollen Connector (read only, `manage_options`): key configured,
+API base, taxonomy, worker budget and next run, cached-summary count, queue
+counts by status, and the last 10 queue rows with errors. First place to look
+when summaries stop appearing.
+
+## Uninstall
+
+Deleting the plugin from the Plugins screen removes everything it created:
+the queue table, all `pollen_*` term meta, all task and result posts, the
+cron events and the worker transients. Deactivating alone only stops the
+cron ticks.
+
 ## Notes
 
 - The Pollen API answers `{"ok":true,"outputs":"<text>","rag_sources":[...]}`;
@@ -63,5 +77,20 @@ Pending: `{"status":"pending","term":...,"message":"summary coming soon"}`
 - Rate limit discipline lives in ONE place (the worker). Do not add other
   callers of `/api/v1/generate` on this site without routing them through the
   queue.
-- All files pass `php -l` (PHP 8.4, checked 2026-12-20). Not yet activated
-  anywhere: try it on a staging site first.
+- Values stored through `update_term_meta` / `update_post_meta` /
+  `wp_insert_post` are wrapped in `wp_slash()`. The meta API unslashes its
+  input, which silently corrupts JSON (quotes and `\uXXXX` escapes in source
+  titles) and strips backslashes from text. Keep the `wp_slash()` calls if
+  you lift the storage code.
+- The agent-task prompt prefix ("Answer as a scheduled briefing...") is
+  sometimes echoed back at the start of the model's answer. Cosmetic; reword
+  in `Pollen_Agent_Tasks::enqueue_due_tasks()` if it bothers users.
+
+## Verified end to end (staging, 2026-12-24)
+
+Tested on WordPress 6.x + PHP 8.4 (SQLite) against the live Pollen API:
+activation (table + crons created), interest scan and enqueue, worker ticks
+with real generations, summary + sources cached in term meta, popup endpoint
+(ready and pending paths, miss enqueues), agent task save -> schedule parse ->
+due tick -> dated result post with sources, Tools page, and full uninstall
+cleanup. All files pass `php -l`.
