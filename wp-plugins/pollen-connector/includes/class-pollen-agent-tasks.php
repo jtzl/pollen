@@ -148,7 +148,9 @@ class Pollen_Agent_Tasks {
 			if ( '' === $description ) {
 				$description = $task->post_title;
 			}
-			$prompt = 'Answer as a scheduled briefing, concise and current: ' . $description;
+			// Topic first, instruction last: a leading instruction gets
+			// echoed back as the answer's opening words (seen on staging).
+			$prompt = $description . ' - give a concise, current update.';
 			Pollen_Queue::enqueue( 'agent_task', $task->ID, $prompt );
 			$schedule = json_decode( get_post_meta( $task->ID, 'schedule_parsed', true ), true );
 			if ( ! is_array( $schedule ) ) {

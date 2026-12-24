@@ -21,7 +21,8 @@ class Pollen_API {
 	/**
 	 * One generation. Returns array( 'ok' => bool, 'retryable' => bool,
 	 * 'text' => string, 'sources' => array, 'error' => string ).
-	 * A generation takes 30-60s, so the timeout is 90s: only call this from
+	 * A generation can take up to ~2.5 min on a degraded swarm (verified on
+	 * staging 2026-12-24: 90s timed out a real answer), so 180s: only call this from
 	 * cron context, never on a page view.
 	 */
 	public static function generate( $prompt ) {
@@ -29,7 +30,7 @@ class Pollen_API {
 			return array( 'ok' => false, 'retryable' => false, 'error' => 'POLLEN_API_KEY is not defined in wp-config.php' );
 		}
 		$response = wp_remote_post( self::base_url() . '/api/v1/generate', array(
-			'timeout' => 90,
+			'timeout' => 180,
 			'headers' => array(
 				'Content-Type' => 'application/json',
 				'X-API-Key'    => POLLEN_API_KEY,
