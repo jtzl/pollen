@@ -447,6 +447,41 @@ def _load_node_search(canned_stdout):
     return ns["node_search"]
 
 
+class TestHtmlTagStripQuoteAware(unittest.TestCase):
+    """Attribute values holding '>' (Wikipedia data-mw JSON) must not leak
+    into extracted text (fixed 2026-12-24; the naive <[^>]+> ended early)."""
+
+    def _extract(self, html):
+        from pollen.features.chat.retrieval.rag_content import _html_to_paragraphs
+        return "\n".join(_html_to_paragraphs(html))
+
+    def test_data_mw_json_attribute_does_not_leak(self):
+        para = ("The winter solstice is the day with the shortest period of "
+                "daylight in the year, observed across many cultures.")
+        html = ('<p data-mw=\'{"parts":[{"template":{"params":{"d1":{"wt":'
+                '"21 December<br/>([[Northern Hemisphere]])"}}}}]}\'>'
+                + para + '</p>')
+        text = self._extract(html)
+        self.assertIn("winter solstice", text)
+        for junk in ('{"wt"', "[[", "<br", "parts"):
+            self.assertNotIn(junk, text)
+
+    def test_plain_tags_still_strip(self):
+        para = ("Plain paragraphs with ordinary markup keep their full text "
+                "when tags are removed from around and inside of them.")
+        html = "<div><p>" + para.replace("ordinary", '<b class="x">ordinary</b>') + "</p></div>"
+        text = self._extract(html)
+        self.assertIn("ordinary markup keep", text)
+        self.assertNotIn("<", text.split("http")[0])
+
+    def test_unbalanced_quote_falls_back(self):
+        para = ("Malformed pages with an unbalanced quote in one tag still "
+                "yield the readable paragraph text after the fallback pass.")
+        html = '<p title="unclosed>' + para + "</p>"
+        text = self._extract(html)
+        self.assertIn("readable paragraph text", text)
+
+
 class TestNodeSearchUrlGate(unittest.TestCase):
     """Search results with non-absolute URLs are dropped at intake. Some ddgs
     backend intermittently returns its own relative redirect path

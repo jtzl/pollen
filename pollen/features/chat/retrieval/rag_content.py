@@ -84,6 +84,10 @@ _NAV_TAG_RE = _re.compile(
     r"(?is)<(nav|header|footer|aside|form|button|svg|iframe|script|style|noscript)\b[^>]*>.*?</\1>"
 )
 _MAIN_RE = _re.compile(r"(?is)<(main|article)\b[^>]*>(.*?)</\1>")
+# Quote-aware tag stripper: attribute values may hold '>' (Wikipedia's data-mw
+# JSON does), which makes a naive <[^>]+> end the tag early and spill the
+# attribute's JSON/wikitext into the extracted text.
+_TAG_RE = _re.compile(r"""<[^>"']*(?:"[^"]*"[^>"']*|'[^']*'[^>"']*)*>""")
 
 
 def _html_to_paragraphs(raw_html):
@@ -110,7 +114,9 @@ def _html_to_paragraphs(raw_html):
     s = _re.sub(r"(?i)</(p|div|li|section|article|h[1-6]|tr|td|blockquote)>", "\n\n", s)
     s = _re.sub(r"(?i)<br\s*/?>", "\n", s)
 
-    # Strip all remaining tags
+    # Strip all remaining tags (quote-aware first; the naive pass catches
+    # leftovers from malformed HTML with unbalanced quotes)
+    s = _TAG_RE.sub(" ", s)
     s = _re.sub(r"<[^>]+>", " ", s)
     s = _html.unescape(s)
 
