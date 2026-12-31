@@ -735,5 +735,94 @@ class TestSummarizeUrlGuard(unittest.TestCase):
         with self.assertRaises(ValueError):
             guard("https://nonexistent.test/")
 
+
+
+def _load_author_page_helper():
+    """_is_author_page lives in rag_retrieval.py behind the retrieval imports;
+    load it and its regexes by source extraction."""
+    src = (REPO / "pollen" / "features" / "chat" / "retrieval" / "rag_retrieval.py").read_text(encoding="utf-8")
+    ns = {"_re": re}
+    for name in ("_AUTHOR_TITLE_RE", "_AUTHOR_PATH_RE"):
+        m = re.search(r"^%s = .*?(?=^\S)" % name, src, re.S | re.M)
+        if not m:
+            raise AssertionError("constant %s not found in rag_retrieval.py (renamed?)" % name)
+        exec(m.group(0), ns)
+    m = re.search(r"^def _is_author_page\(.*?(?=^\S)", src, re.S | re.M)
+    if not m:
+        raise AssertionError("_is_author_page not found in rag_retrieval.py (renamed?)")
+    exec(m.group(0), ns)
+    return ns["_is_author_page"]
+
+
+class AuthorPageDrop(unittest.TestCase):
+    """Author/profile index pages make useless source pills (seen live
+    2026-12-24: an "Author: Michael Heumann" pill on a fusion question)."""
+
+    def setUp(self):
+        self.is_author = _load_author_page_helper()
+
+    def test_author_title_dropped(self):
+        self.assertTrue(self.is_author({"title": "Author: Michael Heumann", "url": "https://example.com/x"}))
+        self.assertTrue(self.is_author({"title": "  Profile: Jane Doe", "url": "https://example.com/y"}))
+
+    def test_author_url_path_dropped(self):
+        self.assertTrue(self.is_author({"title": "Michael Heumann", "url": "https://site.com/author/michael-heumann/"}))
+        self.assertTrue(self.is_author({"title": "Posts", "url": "https://site.com/authors/jdoe"}))
+        self.assertTrue(self.is_author({"title": "X", "url": "https://site.com/contributors/jdoe?page=2"}))
+
+    def test_real_articles_kept(self):
+        self.assertFalse(self.is_author({"title": "Fusion energy milestones of 2026", "url": "https://news.com/fusion-2026"}))
+        # "authors" inside a slug or domain is not an author index page
+        self.assertFalse(self.is_author({"title": "The authors of change", "url": "https://site.com/article/authors-of-change/"}))
+        self.assertFalse(self.is_author({"title": "Study", "url": "https://authorsguild.org/news/new-study/"}))
+        # a paper on a publisher page often names authors in the title body
+        self.assertFalse(self.is_author({"title": "Deep learning (Nature, 2015)", "url": "https://nature.com/articles/x"}))
+
+
+def _load_scholarly_min_year():
+    """min_year lives in rag_scholarly.py behind urllib/env imports; load it and
+    is_research_query by source extraction with a fixed 5-year window."""
+    import time as _time
+    src = (REPO / "pollen" / "features" / "chat" / "retrieval" / "rag_scholarly.py").read_text(encoding="utf-8")
+    ns = {"_re": re, "time": _time, "SCHOLARLY_RECENT_MAX_AGE_YEARS": 5}
+    # This constant's closing ")" sits at column 0, so match through that line
+    # instead of stopping at the first non-indented line.
+    m = re.search(r"^_RESEARCH_QUERY_RE = .*?^\)$", src, re.S | re.M)
+    if not m:
+        raise AssertionError("_RESEARCH_QUERY_RE not found in rag_scholarly.py (renamed?)")
+    exec(m.group(0), ns)
+    for name in ("is_research_query", "min_year"):
+        m = re.search(r"^def %s\(.*?(?=^\S)" % name, src, re.S | re.M)
+        if not m:
+            raise AssertionError("%s not found in rag_scholarly.py (renamed?)" % name)
+        exec(m.group(0), ns)
+    return ns["min_year"]
+
+
+class ScholarlyYearFloor(unittest.TestCase):
+    """A 'latest X' question must not surface decades-old papers (seen live
+    2026-12-24: a 1992 paper pill on 'latest developments in fusion energy'),
+    but explicit research questions keep their history."""
+
+    def setUp(self):
+        import time as _time
+        self.min_year = _load_scholarly_min_year()
+        self.this_year = _time.localtime().tm_year
+
+    def test_recency_query_gets_floor(self):
+        floor = self.min_year("latest developments in fusion energy", True)
+        self.assertEqual(floor, self.this_year - 5)
+
+    def test_no_recency_no_floor(self):
+        self.assertIsNone(self.min_year("how do tokamaks work", False))
+
+    def test_research_query_exempt(self):
+        # asks for studies explicitly: old meta-analyses stay eligible
+        self.assertIsNone(self.min_year("latest studies on intermittent fasting", True))
+
+    def test_empty_query_no_floor(self):
+        self.assertIsNone(self.min_year("", True))
+
+
 if __name__ == "__main__":
     unittest.main()

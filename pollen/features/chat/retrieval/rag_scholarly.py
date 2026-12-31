@@ -46,6 +46,10 @@ SCHOLARLY_MAX_RESULTS_RESEARCH = int(os.getenv("SCHOLARLY_MAX_RESULTS_RESEARCH",
 SCHOLARLY_MIN_CITATIONS = int(os.getenv("SCHOLARLY_MIN_CITATIONS", "10"))
 SCHOLARLY_MIN_RERANK = float(os.getenv("SCHOLARLY_MIN_RERANK", "4.0"))
 SCHOLARLY_RERANK_MARGIN = float(os.getenv("SCHOLARLY_RERANK_MARGIN", "3.0"))
+# When the question asks for fresh information (recency window fired) papers
+# older than this many years are dropped, unless the question explicitly asks
+# for studies/research (see min_year).
+SCHOLARLY_RECENT_MAX_AGE_YEARS = int(os.getenv("SCHOLARLY_RECENT_MAX_AGE_YEARS", "5"))
 _PROVIDERS_ENV = os.getenv("SCHOLARLY_PROVIDERS", "openalex,pubmed,semanticscholar,arxiv")
 
 # Optional credentials / contact details. All providers work without them at
@@ -102,6 +106,19 @@ def min_rerank(query, best_web_score):
     return floor
 
 
+def min_year(query, recency_active):
+    """Publication-year floor for papers, or None (no floor).
+
+    Applies only when the question asked for FRESH information (the caller's
+    recency window fired) and did not explicitly ask for studies/research:
+    'latest developments in fusion energy' must not surface a 1992 paper
+    (seen live 2026-12-24), but 'studies on X' may reach back as far as it
+    likes because an old meta-analysis can be the right answer."""
+    if recency_active and query and not is_research_query(query):
+        return time.localtime().tm_year - SCHOLARLY_RECENT_MAX_AGE_YEARS
+    return None
+
+
 def _get(url, headers=None):
     h = {"User-Agent": _FETCH_UA}
     if headers:
@@ -128,6 +145,10 @@ def _result(provider, title, url, abstract, venue="", year=None, cites=None, pee
     if not title or not url or not abstract:
         return None
     venue = _clean(venue)
+    try:
+        _yr = int(str(year)[:4]) if year else None
+    except (ValueError, TypeError):
+        _yr = None
     tag = ", ".join(p for p in (venue, str(year) if year else "") if p)
     lead = []
     if tag:
@@ -146,6 +167,7 @@ def _result(provider, title, url, abstract, venue="", year=None, cites=None, pee
         "_peer_reviewed": bool(peer_reviewed) and not preprint,
         "_provider": provider,
         "_doi": (doi or "").lower(),
+        "_year": _yr,
     }
 
 

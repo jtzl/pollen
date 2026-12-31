@@ -19,6 +19,7 @@ Response bodies are rendered to match Flask's jsonify byte-for-byte
 (json.dumps with sort_keys=True and compact separators, plus a trailing newline).
 """
 import collections
+import hmac
 import ipaddress
 import json
 import logging
@@ -51,6 +52,16 @@ import views  # noqa: E402  (model-free: pulls pollen.core.config + image_gen on
 from flask import Flask as _RenderFlask  # noqa: E402
 
 _INDEX_HTML = views.render_index(_RenderFlask(__name__))
+
+# Private image-generation page (JT's request 2026-12-31): the image feature
+# left the main page and lives at a secret path only JT knows. No token in the
+# env means no page at all. The same token gates external /api/generate-image
+# calls, so the API is no more reachable than the page.
+IMAGE_PAGE_TOKEN = (os.getenv("IMAGE_PAGE_TOKEN") or "").strip()
+_IMAGE_HTML = (
+    views.render_image_page(_RenderFlask(__name__), IMAGE_PAGE_TOKEN)
+    if IMAGE_PAGE_TOKEN else ""
+)
 
 
 @app.get("/")
@@ -208,12 +219,35 @@ def api_curated_sources():
 IMAGE_RATE_LIMIT = int(os.getenv("IMAGE_RATE_LIMIT", "2"))
 
 
+@app.get("/image/{token}")
+def image_page(token: str):
+    """The private image page. Wrong or missing token looks like any other
+    missing URL (404), so the path cannot be probed apart."""
+    if not IMAGE_PAGE_TOKEN or not hmac.compare_digest(token, IMAGE_PAGE_TOKEN):
+        return Response(status_code=404)
+    return HTMLResponse(
+        content=_IMAGE_HTML,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "X-Robots-Tag": "noindex, nofollow, noarchive",
+        },
+    )
+
+
 @app.post("/api/generate-image")
 async def api_generate_image(request: Request):
     if not image_gen.is_enabled():
         return FlaskJSONResponse({"ok": False, "error": "Image generation is disabled"}, status_code=503)
 
     _client, _external = _api_client(request)
+    # The private page sends its token with every call; without it, external
+    # callers are refused (the main page no longer offers the feature).
+    if _external and IMAGE_PAGE_TOKEN:
+        _tok = (request.headers.get("x-image-token") or "").strip()
+        if not hmac.compare_digest(_tok, IMAGE_PAGE_TOKEN):
+            log.warning("generate-image refused (no/bad page token) client=%s", _client)
+            return FlaskJSONResponse({"ok": False, "error": "Not available"}, status_code=403)
     if _external and _api_rate_limited("img:" + _client, IMAGE_RATE_LIMIT):
         log.warning("generate-image rate limited client=%s", _client)
         return FlaskJSONResponse(

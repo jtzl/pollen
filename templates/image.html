@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{{ app_name }} - Image Generation</title>
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <link rel="icon" type="image/png" href="/static/logo.svg">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            surface: { 50: '#ffffff', 100: '#f9f9f9', 200: '#ffffff', 300: '#ffffff', 400: '#f9f9f9' },
+            panel:   { 100: '#f4f4f4', 200: '#f4f4f4', 300: '#f4f4f4', 400: '#f4f4f4' },
+            accent:  { 400: '#5d5d5d', 500: '#0d0d0d', 600: '#3d3d3d' },
+            blue:    { 400: '#5d5d5d', 500: '#0d0d0d', 600: '#3d3d3d' }
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="/static/style.css?v=28" rel="stylesheet">
+</head>
+<body class="bg-gray-50 dark:bg-surface-300 text-gray-800 dark:text-gray-200 min-h-screen flex flex-col">
+
+  <header class="flex items-center justify-between px-4 py-2.5 bg-white/80 dark:bg-surface-200/80 backdrop-blur-sm border-b border-black/10 dark:border-white/5 flex-shrink-0">
+    <div class="flex items-center gap-2">
+      <div class="flex items-baseline gap-1.5 leading-none">
+        <span class="text-sm font-medium text-gray-800 dark:text-gray-200">{{ app_name }}</span>
+        <span class="hidden sm:inline text-[11px] text-gray-500 tracking-wide">Image Generation</span>
+      </div>
+      <span class="model-badge text-[10px] px-1.5 py-0.5 font-medium">Beta</span>
+    </div>
+  </header>
+
+  <main class="flex-1 flex items-start justify-center">
+    <div class="w-full max-w-3xl px-4 py-10">
+
+      <div id="image-panel" class="bg-white/80 dark:bg-surface-200/80 px-4 py-3 rounded-xl">
+        <div class="max-w-3xl mx-auto">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              <svg class="w-4 h-4 text-accent-400" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5A2.25 2.25 0 0022.5 18.75V5.25A2.25 2.25 0 0020.25 3H3.75A2.25 2.25 0 001.5 5.25v13.5A2.25 2.25 0 003.75 21z"/></svg>
+              <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Image Generation</span>
+            </div>
+          </div>
+          <div class="flex items-end gap-2">
+            <input id="image-prompt" type="text" aria-label="Image description" placeholder="Describe the image you want to generate..."
+              class="flex-1 bg-gray-100 dark:bg-panel-100 rounded-lg border border-black/10 dark:border-white/10 px-3 py-2 text-sm text-gray-800 dark:text-gray-100 placeholder-gray-500 outline-none focus:border-accent-500/50 transition-colors"
+              onkeydown="if(event.key==='Enter')generateImage()">
+            <button id="image-gen-btn" onclick="generateImage()"
+              class="px-4 py-2 rounded-lg bg-accent-500 hover:bg-accent-600 text-white text-sm font-medium transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.455 2.456L21.75 6l-1.036.259a3.375 3.375 0 00-2.455 2.456z"/></svg>
+              Generate
+            </button>
+          </div>
+          <div id="image-loading" class="hidden mt-3 flex items-center gap-3">
+            <div class="typing-dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+            <span class="text-sm text-gray-600 dark:text-gray-400">Generating image (a few seconds when the model is warm, up to a minute when it reloads)...</span>
+          </div>
+          <div id="image-result" class="hidden mt-3">
+            <div class="relative inline-block rounded-xl overflow-hidden border border-black/10 dark:border-white/10">
+              <img id="image-output" src="" alt="Generated image" class="max-w-full max-h-96 rounded-xl">
+            </div>
+            <div class="flex items-center gap-3 mt-2">
+              <span id="image-elapsed" class="text-[10px] text-gray-500"></span>
+              <a id="image-download" href="" download class="text-[10px] text-accent-400 hover:text-accent-300 transition-colors">Download</a>
+            </div>
+          </div>
+          <div id="image-error" role="alert" class="hidden mt-3 text-sm text-red-400"></div>
+        </div>
+      </div>
+
+      <p class="text-[11px] text-gray-500 mt-4 px-1">Images are generated on a community GPU. Nothing you type here is logged or stored.</p>
+    </div>
+  </main>
+
+  <script>
+    var IMAGE_PAGE_TOKEN = {{ page_token|tojson }};
+
+    function generateImage() {
+      var promptEl = document.getElementById('image-prompt');
+      var prompt = promptEl.value.trim();
+      if (!prompt) return;
+
+      var btn = document.getElementById('image-gen-btn');
+      var loading = document.getElementById('image-loading');
+      var result = document.getElementById('image-result');
+      var errorEl = document.getElementById('image-error');
+
+      btn.disabled = true;
+      loading.classList.remove('hidden');
+      result.classList.add('hidden');
+      errorEl.classList.add('hidden');
+
+      fetch('/api/generate-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Image-Token': IMAGE_PAGE_TOKEN },
+        body: JSON.stringify({ prompt: prompt })
+      })
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        loading.classList.add('hidden');
+        btn.disabled = false;
+        if (data.ok) {
+          document.getElementById('image-output').src = data.url;
+          document.getElementById('image-download').href = data.url;
+          document.getElementById('image-elapsed').textContent = 'Generated in ' + data.elapsed + 's';
+          result.classList.remove('hidden');
+        } else {
+          errorEl.textContent = data.error || 'Generation failed';
+          errorEl.classList.remove('hidden');
+        }
+      })
+      .catch(function(err) {
+        loading.classList.add('hidden');
+        btn.disabled = false;
+        errorEl.textContent = 'Network error: ' + err.message;
+        errorEl.classList.remove('hidden');
+      });
+    }
+  </script>
+</body>
+</html>

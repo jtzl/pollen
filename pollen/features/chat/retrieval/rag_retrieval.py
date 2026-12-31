@@ -167,6 +167,19 @@ def _recency_window(query):
     return None
 
 
+_AUTHOR_TITLE_RE = _re.compile(r"^\s*(author|profile|contributor)\s*:", _re.IGNORECASE)
+_AUTHOR_PATH_RE = _re.compile(r"/(authors?|contributors?|profiles?)(/|$)", _re.IGNORECASE)
+
+
+def _is_author_page(r):
+    """An author/profile index page ("Author: Jane Doe", /author/jane-doe/)
+    is about a person, not the question, so it makes a useless source pill."""
+    if _AUTHOR_TITLE_RE.match(r.get("title") or ""):
+        return True
+    url = (r.get("url") or "").split("?", 1)[0].split("#", 1)[0]
+    return bool(_AUTHOR_PATH_RE.search(url))
+
+
 def _title_dedupe_key(title):
     """Normalized key for cross-source duplicate detection: the same paper
     arrives as a scholarly result ("Title (Journal, 2022)"), a publisher page
@@ -396,13 +409,21 @@ def search(query, max_results=None):
         # relevance gates, tiers and reranker as web results; nothing is forced in.
         try:
             _sch_added = 0
+            _sch_too_old = 0
+            _sch_min_year = rag_scholarly.min_year(query, bool(timelimit))
             for sr_ in rag_scholarly.collect(_sch_handle):
                 surl = sr_.get("url", "")
                 if not surl or surl in seen_urls or is_blocked_domain(surl):
                     continue
+                if _sch_min_year and sr_.get("_year") and sr_["_year"] < _sch_min_year:
+                    _sch_too_old += 1
+                    continue
                 seen_urls.add(surl)
                 results.append(sr_)
                 _sch_added += 1
+            if _sch_too_old:
+                log.info("RAG scholarly year floor %d dropped %d old paper(s) for query=%r",
+                         _sch_min_year, _sch_too_old, query)
             if _sch_added:
                 log.info("RAG scholarly added %d candidate(s) for query=%r", _sch_added, query)
         except Exception as se:
@@ -560,6 +581,14 @@ def search(query, max_results=None):
             if len(_titled) != len(results):
                 log.info("RAG dropped %d bare-domain-title result(s)", len(results) - len(_titled))
             results = _titled
+        # An author/profile index page is about a person, not the question
+        # (seen live 2026-12-24: an "Author: ..." pill on a fusion question).
+        # Same guard as above: drop them only while enough results remain.
+        _nonauthor = [r for r in results if not _is_author_page(r)]
+        if _nonauthor and len(_nonauthor) >= min(3, len(results)):
+            if len(_nonauthor) != len(results):
+                log.info("RAG dropped %d author/profile page result(s)", len(results) - len(_nonauthor))
+            results = _nonauthor
         log.info("RAG enrichment complete: %d results, %.1fs", len(results), time.time() - enrich_start)
 
         # Cross-encoder rerank (CPU), WITHIN source_rank tier. Runs on the final

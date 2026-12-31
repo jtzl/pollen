@@ -4,7 +4,6 @@ import json
 from flask import Flask, render_template
 
 from pollen.core import config
-from pollen.infrastructure import image_gen
 
 
 def render_index(app: Flask) -> str:
@@ -28,5 +27,16 @@ def render_index(app: Flask) -> str:
             model_badge=config.MODEL_BADGE,
             welcome_message=config.WELCOME_MESSAGE,
             show_petals_branding=config.SHOW_PETALS_BRANDING,
-            image_enabled=image_gen.is_enabled(),
+        )
+
+
+def render_image_page(app: Flask, page_token: str) -> str:
+    """The private image-generation page (moved off the main page 2026-12-31,
+    JT's request). Served only at its secret path; the token is embedded so
+    the page can authenticate its own /api/generate-image calls."""
+    with app.app_context():
+        return render_template(
+            "image.html",
+            app_name=config.APP_NAME,
+            page_token=page_token,
         )
