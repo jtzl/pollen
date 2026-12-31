@@ -65,15 +65,18 @@ _IMAGE_HTML = (
 
 
 @app.get("/")
-def main_page():
+def main_page(request: Request):
     # Same no-cache headers Flask's main_page sets.
-    return HTMLResponse(
-        content=_INDEX_HTML,
-        headers={
-            "Cache-Control": "no-cache, no-store, must-revalidate",
-            "Pragma": "no-cache",
-        },
-    )
+    headers = {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Pragma": "no-cache",
+    }
+    # A ?q= share link is one person's question, not a page for search engines:
+    # thousands of indexed /?q= variants would be junk results. The bare page
+    # stays indexable. (Headers because the HTML is pre-rendered once.)
+    if request.query_params.get("q"):
+        headers["X-Robots-Tag"] = "noindex"
+    return HTMLResponse(content=_INDEX_HTML, headers=headers)
 
 
 class FlaskJSONResponse(JSONResponse):
