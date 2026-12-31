@@ -237,8 +237,11 @@ except Exception:
 " 2>/dev/null)
 
 if [ -z "$COV_PARSE" ] || [ "$COV_PARSE" = "SKIP" ]; then
-    log "WARN: coverage/peer check skipped (status unreadable)"
-    rm -f "$COVERAGE_LOWSTREAK_FILE" "$PEERS_DROPSTREAK_FILE"
+    # A skipped check FREEZES the streaks, it must not erase them: deleting
+    # them here meant every pollen-fastapi restart (status briefly unreadable)
+    # reset an ongoing peer-drop streak, and the health file said OK for the
+    # next ~15 min of a real outage (seen 2026-12-31 during deploy restarts).
+    log "WARN: coverage/peer check skipped (status unreadable; streaks frozen)"
 else
     COV_NOW=$(echo "$COV_PARSE" | cut -d'|' -f1)
     COV_TOT=$(echo "$COV_PARSE" | cut -d'|' -f2)
